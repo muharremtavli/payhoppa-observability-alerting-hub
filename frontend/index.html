@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayHoppa Observability, SLO &amp; Alerting Hub</title>
+  <style>
+    :root {
+      --bg-cream: #f6f4ec;
+      --surface: #fdfcf8;
+      --surface-alt: #eef3ee;
+      --green-900: #133a2a;
+      --green-800: #1b4d38;
+      --green-600: #2d6a4f;
+      --green-100: #e3ede6;
+      --text-main: #18261e;
+      --text-muted: #526358;
+      --border: #d5dfd7;
+      --healthy-bg: #dcfce7;
+      --healthy-fg: #166534;
+      --warning-bg: #fef3c7;
+      --warning-fg: #92400e;
+      --critical-bg: #fee2e2;
+      --critical-fg: #991b1b;
+      --ack-bg: #dbeafe;
+      --ack-fg: #1e40af;
+      --radius: 12px;
+      --shadow: 0 2px 10px rgba(19, 58, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    .topbar {
+      background-color: var(--green-900);
+      color: var(--bg-cream);
+      padding: 16px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand span {
+      font-size: 0.78rem;
+      color: #b7d4c3;
+      display: block;
+    }
+
+    .api-connect {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .api-connect input {
+      width: 320px;
+      max-width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #3c6e57;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .api-connect input::placeholder {
+      color: #b7d4c3;
+    }
+
+    .api-connect input:focus {
+      border-color: #86efac;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .btn {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: #4ade80;
+      color: var(--green-900);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: #22c55e;
+    }
+
+    .btn-secondary {
+      background-color: var(--green-800);
+      color: var(--bg-cream);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--green-600);
+    }
+
+    .btn-healthy {
+      background-color: var(--healthy-bg);
+      color: var(--healthy-fg);
+      border: 1px solid #86efac;
+    }
+
+    .btn-warning {
+      background-color: var(--warning-bg);
+      color: var(--warning-fg);
+      border: 1px solid #fcd34d;
+    }
+
+    .btn-critical {
+      background-color: var(--critical-bg);
+      color: var(--critical-fg);
+      border: 1px solid #fca5a5;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 24px auto;
+      padding: 0 20px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: var(--green-900);
+      margin-top: 6px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--green-900);
+    }
+
+    .panel-subtitle {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .simulator-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .simulator-controls select {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-cream);
+      color: var(--text-main);
+      font-size: 0.88rem;
+      font-weight: 600;
+      min-width: 210px;
+    }
+
+    .service-matrix {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .service-card {
+      background: var(--bg-cream);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .service-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .service-name {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--green-900);
+    }
+
+    .service-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .service-metrics strong {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--text-main);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .badge-HEALTHY,
+    .badge-RESOLVED {
+      background: var(--healthy-bg);
+      color: var(--healthy-fg);
+    }
+
+    .badge-WARNING {
+      background: var(--warning-bg);
+      color: var(--warning-fg);
+    }
+
+    .badge-CRITICAL,
+    .badge-OPEN {
+      background: var(--critical-bg);
+      color: var(--critical-fg);
+    }
+
+    .badge-ACKNOWLEDGED {
+      background: var(--ack-bg);
+      color: var(--ack-fg);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 11px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--surface-alt);
+    }
+
+    .actions-cell {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 12px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="connectionDot"></div>
+      <div>
+        <h1>PayHoppa Observability, SLO &amp; Alerting Hub</h1>
+        <span>eu-central-1 • Gerçek Zamanlı Fintech NOC &amp; Olay Müdahale Merkezi</span>
+      </div>
+    </div>
+
+    <div class="api-connect">
+      <input
+        type="url"
+        id="apiUrlInput"
+        placeholder="https://xxxx.lambda-url.eu-central-1.on.aws"
+        aria-label="Lambda Function URL"
+      />
+      <button class="btn btn-primary" id="connectBtn">Bağlan</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="status-banner">
+      <span id="statusMessage">API URL girip Bağlan butonuna tıklayın.</span>
+      <button class="btn btn-secondary btn-sm" id="refreshBtn">Yenile</button>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Toplam Servis</div>
+        <div class="kpi-value" id="kpiTotalServices">7</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Sağlıklı (HEALTHY)</div>
+        <div class="kpi-value" id="kpiHealthy">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Açık Alarm (OPEN)</div>
+        <div class="kpi-value" id="kpiOpenIncidents">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ortalama Gecikme (ms)</div>
+        <div class="kpi-value" id="kpiAvgLatency">-</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Telemetri &amp; Arıza Simülatörü</h2>
+          <p class="panel-subtitle">
+            Seçili PayHoppa mikroservisi için sentetik trafik gönderin ve SLO eşik tetiklemelerini test edin.
+          </p>
+        </div>
+      </div>
+      <div class="simulator-controls">
+        <select id="serviceSelect" aria-label="Servis Seçimi">
+          <option value="webhook-engine">webhook-engine</option>
+          <option value="fraud-engine">fraud-engine</option>
+          <option value="ledger-settlement">ledger-settlement</option>
+          <option value="reconciliation">reconciliation</option>
+          <option value="event-bus">event-bus</option>
+          <option value="saga-refund">saga-refund</option>
+          <option value="ratelimiter">ratelimiter</option>
+        </select>
+        <button class="btn btn-healthy" id="simHealthyBtn">
+          Normal Trafik Gönder (120ms, %0.2)
+        </button>
+        <button class="btn btn-warning" id="simWarningBtn">
+          Yavaşlık Uyarısı Simüle Et (950ms, %2.5)
+        </button>
+        <button class="btn btn-critical" id="simCriticalBtn">
+          Kritik Kesinti Simüle Et (2200ms, %12)
+        </button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Servis Sağlık Matrisi</h2>
+          <p class="panel-subtitle">
+            SLO Eşikleri: WARNING (gecikme &ge; 800ms veya hata &ge; %2.0) • CRITICAL (gecikme &ge; 1500ms veya hata &ge; %5.0)
+          </p>
+        </div>
+      </div>
+      <div class="service-matrix" id="serviceMatrix">
+        <div class="empty-state">Veriler yükleniyor...</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Canlı Olay (Incident) Yönetimi</h2>
+          <p class="panel-subtitle">
+            SLO ihlallerinde otomatik açılan olayları üstlenin veya çözüm notu ekleyerek kapatın.
+          </p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Olay ID</th>
+              <th>Servis</th>
+              <th>Seviye</th>
+              <th>Durum</th>
+              <th>Metrik / Neden</th>
+              <th>Çözüm Notu</th>
+              <th>Zaman</th>
+              <th>İşlemler</th>
+            </tr>
+          </thead>
+          <tbody id="incidentsTableBody">
+            <tr>
+              <td colspan="8" class="empty-state">Henüz olay kaydı bulunmuyor.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

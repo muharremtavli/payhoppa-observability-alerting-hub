@@ -1,0 +1,91 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PayHoppa Observability, SLO & Alerting Hub (eu-central-1)
+  Fintech gozlemlenebilirlik, SLO izleme, alarm ve olay mudahale merkezi.
+
+Globals:
+  Function:
+    Timeout: 15
+    MemorySize: 256
+    Runtime: python3.12
+    Architectures:
+      - arm64
+
+Resources:
+  ServiceMetricsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-service-metrics"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: service
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: service
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+
+  IncidentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-incidents"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: incident_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: incident_id
+          KeyType: HASH
+
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts"
+      DisplayName: PayHoppa Observability Alerts
+
+  ObservabilityFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-handler"
+      CodeUri: ../backend/src/
+      Handler: handler.lambda_handler
+      Description: PayHoppa Observability, SLO evaluation and Incident management API
+      Environment:
+        Variables:
+          METRICS_TABLE: !Ref ServiceMetricsTable
+          INCIDENTS_TABLE: !Ref IncidentsTable
+          ALERTS_TOPIC_ARN: !Ref AlertsTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ServiceMetricsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref IncidentsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt AlertsTopic.TopicName
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - "*"
+          AllowMethods:
+            - "*"
+          AllowHeaders:
+            - "*"
+
+Outputs:
+  ObservabilityApiUrl:
+    Description: Lambda Function URL for PayHoppa Observability Hub
+    Value: !GetAtt ObservabilityFunctionUrl.FunctionUrl
+  ServiceMetricsTableName:
+    Description: DynamoDB table storing service telemetry metrics
+    Value: !Ref ServiceMetricsTable
+  IncidentsTableName:
+    Description: DynamoDB table storing SLO breach incidents
+    Value: !Ref IncidentsTable
+  AlertsTopicArn:
+    Description: SNS Topic ARN for CRITICAL and WARNING alerts
+    Value: !Ref AlertsTopic
